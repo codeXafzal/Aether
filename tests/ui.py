@@ -1,0 +1,113 @@
+"""Run against the prebuilt app at localhost:8084 with Playwright Chromium."""
+import os
+from playwright.sync_api import sync_playwright
+with sync_playwright() as p:
+ b=p.chromium.launch(executable_path=os.getenv("TEST_CHROME") or None,args=['--no-sandbox'])
+ for w in (1440,390,768,320):
+  t=b.new_page(viewport={'width':w,'height':960},reduced_motion="reduce")
+  t.set_default_timeout(12000)
+  errors=[]
+  t.on('pageerror',lambda e:errors.append(str(e)))
+  def button(s):return t.get_by_role('button',name=s,exact=True)
+  def click(s):button(s).click()
+  def width():assert t.evaluate('document.documentElement.scrollWidth<=innerWidth'),w
+  def ask(s):
+   t.get_by_label('Ask Aether').fill(s)
+   t.get_by_label('Ask Aether').press('Enter')
+   t.get_by_text('Thinking…').wait_for(state='hidden')
+  def shot(s):
+   if os.getenv('UI_SHOTS'):t.screenshot(path='/tmp/'+s+str(w)+'.png')
+  t.goto('http://127.0.0.1:8084',wait_until='networkidle')
+  width();shot('home')
+  click('Explore'); t.get_by_label('Filter topics').fill('stack')
+  t.locator('.catalog button').click()
+  t.get_by_text('Undo with a stack').wait_for()
+  from operations import verify
+  verify(t,click,width)
+  click('New chat')
+  ask('how many searches are there in a array ?')
+  t.locator('.compare').wait_for()
+  width();shot('compare')
+  click('Save answer')
+  for i in range(6):click('Next')
+  assert t.locator('.readout').all_inner_texts()[0].endswith('6 checks')
+  assert t.locator('.readout').all_inner_texts()[1].endswith('2 checks')
+  click('20 (absent)');click('Play');click('Pause')
+  for i in range(7):click('Next')
+  assert t.locator('.readout').last.inner_text().endswith('3 checks')
+  click('Previous check')
+  with t.expect_request('**/api/ask') as request:
+   ask('which is faster?')
+  assert 'Search for 20' in request.value.post_data_json['history'][-1]['example']
+  t.get_by_text('For one lookup',exact=False).wait_for()
+  t.reload(wait_until='networkidle')
+  click('Saved 1');t.locator('.browse .row button').first.click()
+  t.locator('.compare').wait_for();click('Saved answer')
+  click('New chat');click('Playgrounds')
+  t.locator('.catalog button').filter(has_text='SQL playground').click()
+  click('Run query');button('Run again').wait_for();width()
+  assert t.locator('table').last.locator('tbody tr').count()==2
+  t.get_by_label('Minimum').select_option('70');click('Highest first ↓');click('Run query')
+  button('Run again').wait_for()
+  assert 'Sam' in t.locator('table').last.locator('tbody tr').first.inner_text()
+  click('New chat');ask('how does binary search work?')
+  for _ in range(6):click('Next')
+  t.get_by_text('Found 17 at index 4').wait_for()
+  click('Try missing 20')
+  for _ in range(7):click('Next')
+  t.get_by_text('20 is missing').wait_for();width()
+  click('New chat');ask('What is DSA?')
+  click('Trees & graphs')
+  t.get_by_text('A tree can represent',exact=False).wait_for()
+  ask('tell me a joke')
+  t.get_by_text('Aether is for learning',exact=False).wait_for()
+  assert t.locator('.visual').count()==1
+  click('History');t.locator('dialog[open] .row button').first.click()
+  click('History');button('Delete chat').first.click()
+  click('New chat')
+  ask('What is DNS?')
+  click('Next frame')
+  t.get_by_text('The resolver checks',exact=False).wait_for()
+  click('New chat')
+  ask('Python loops')
+  click('Next frame')
+  assert t.locator('.code .hot').count()==1
+  click('New chat')
+  ask('SQL joins')
+  click('Next frame');click('Next frame');click('Next frame')
+  assert 'NULL' in t.locator('table').inner_text()
+  click("New chat")
+  ask("how does functions work?")
+  t.locator('.trace').wait_for()
+  assert t.locator('.listing [aria-current=true] code').inner_text()=='def double(x):'
+  click('Next frame')
+  t.get_by_text('double(2) → x = 2',exact=True).wait_for()
+  click('Next frame')
+  assert 'return x * 2' in t.locator('.listing [aria-current=true]').inner_text()
+  width();shot('function')
+  click('New chat')
+  t.get_by_label('Task').select_option("Solve problem")
+  askbox=t.get_by_label('Ask Aether')
+  askbox.fill('two sum')
+  askbox.press('Enter')
+  assert askbox.input_value().endswith('\n')
+  askbox.press('Control+Enter')
+  t.locator('.trace').wait_for()
+  t.locator('.trace summary').click()
+  assert 'O(n)' in t.locator('.trace details').inner_text()
+  width()
+  click("New chat")
+  t.get_by_label("Language").select_option("Java")
+  t.get_by_label("Task").select_option("Debug")
+  longtext='class Test {\n'+'  // example\n'*75+'}'
+  askbox.fill(longtext)
+  with t.expect_request("**/api/ask") as request:
+   click("Send")
+  body=request.value.post_data_json
+  assert body['question']==longtext and body['mode']=='Debug' and body['language']=='Java'
+  t.get_by_text("For AI features",exact=False).wait_for()
+  width()
+  assert not errors,errors
+  print('PASS',w,flush=True)
+  t.close()
+ b.close()
