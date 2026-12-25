@@ -1,0 +1,10 @@
+{
+  "framework": null,
+  "installCommand": "npm ci --prefix frontend",
+  "buildCommand": "npm run build --prefix frontend",
+  "outputDirectory": "frontend/out",
+  "rewrites": [
+    { "source": "/api/ask", "destination": "/api/index" },
+    { "source": "/api/sql", "destination": "/api/index" }
+  ]
+}
